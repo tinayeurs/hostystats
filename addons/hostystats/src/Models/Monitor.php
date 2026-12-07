@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Monitor extends Model
 {
+    public const STATUSES = ['ok', 'degraded', 'maintenance', 'down'];
+
     protected $table = 'hostystats_monitors';
 
     protected $fillable = [
@@ -41,5 +43,25 @@ class Monitor extends Model
     public function checks(): HasMany
     {
         return $this->hasMany(Check::class, 'monitor_id');
+    }
+
+    /**
+     * Statut connu de la sonde : statut forcé > dernier statut mesuré > down.
+     */
+    public function currentStatus(): string
+    {
+        return $this->forced_status ?: ($this->last_status ?: 'down');
+    }
+
+    /**
+     * Statut affiché : "maintenance" si un message de maintenance actif concerne la sonde.
+     */
+    public function effectiveStatus(?MaintenanceMessage $message = null): string
+    {
+        if ($message && $message->affects((int) $this->id)) {
+            return 'maintenance';
+        }
+
+        return $this->currentStatus();
     }
 }

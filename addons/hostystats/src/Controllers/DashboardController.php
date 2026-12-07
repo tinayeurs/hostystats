@@ -17,79 +17,18 @@ class DashboardController extends Controller
             ->orderBy('id')
             ->get();
 
-        $activeMessage = MaintenanceMessage::query()
-            ->where('is_active', true)
-            ->orderByDesc('id')
-            ->with('monitors:id')
-            ->first();
+        $activeMessage = MaintenanceMessage::activeForAdmin();
 
-        $affectedMonitorIds = $activeMessage
-            ? $activeMessage->monitors->pluck('id')->map(fn ($v) => (int) $v)->all()
-            : [];
-
-        $isMonitorAffected = function (int $monitorId) use ($activeMessage, $affectedMonitorIds): bool {
-            if (!$activeMessage || !$activeMessage->is_active) {
-                return false;
-            }
-
-            if (empty($affectedMonitorIds)) {
-                return true;
-            }
-
-            return in_array($monitorId, $affectedMonitorIds, true);
-        };
-
-        $effectiveStatus = function (Monitor $m) use ($isMonitorAffected): string {
-            if ($isMonitorAffected((int) $m->id)) {
-                return 'maintenance';
-            }
-
-            if (!empty($m->forced_status)) {
-                return $m->forced_status;
-            }
-
-            return $m->last_status ?: 'down';
-        };
-
-        $down = 0;
-        $maintenance = 0;
-        $degraded = 0;
-        $ok = 0;
-
-        foreach ($monitors as $m) {
-            $s = $effectiveStatus($m);
-
-            if ($s === 'maintenance') {
-                $maintenance++;
-                continue;
-            }
-
-            if ($s === 'down') {
-                $down++;
-                continue;
-            }
-
-            if ($s === 'degraded') {
-                $degraded++;
-                continue;
-            }
-
-            $ok++;
+        $kpis = array_fill_keys(Monitor::STATUSES, 0);
+        foreach ($monitors as $monitor) {
+            $kpis[$monitor->effectiveStatus($activeMessage)]++;
         }
-
-        $up = $ok + $degraded;
+        $kpis['total'] = $monitors->count();
 
         return view('hostystats::admin.dashboard', [
             'monitors' => $monitors,
             'activeMessage' => $activeMessage,
-            'affectedMonitorIds' => $affectedMonitorIds,
-            'kpis' => [
-                'down' => $down,
-                'up' => $up,
-                'degraded' => $degraded,
-                'maintenance' => $maintenance,
-                'total' => $monitors->count(),
-            ],
+            'kpis' => $kpis,
         ]);
     }
 }

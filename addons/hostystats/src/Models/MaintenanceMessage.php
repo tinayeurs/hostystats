@@ -38,6 +38,18 @@ class MaintenanceMessage extends Model
         );
     }
 
+    /**
+     * Message actif affiché dans l'administration (dashboard, fiche sonde).
+     */
+    public static function activeForAdmin(): ?self
+    {
+        return static::query()
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->with('monitors:id')
+            ->first();
+    }
+
     public function isCurrentlyActive(): bool
     {
         if (!$this->is_active) return false;
@@ -48,5 +60,17 @@ class MaintenanceMessage extends Model
         if ($this->ends_at && $now->gt($this->ends_at)) return false;
 
         return true;
+    }
+
+    /**
+     * Un message sans sonde associée est global et concerne toutes les sondes.
+     */
+    public function affects(int $monitorId): bool
+    {
+        if (!$this->is_active) return false;
+
+        $ids = $this->monitors->pluck('id')->map(fn ($id) => (int) $id);
+
+        return $ids->isEmpty() || $ids->contains($monitorId);
     }
 }

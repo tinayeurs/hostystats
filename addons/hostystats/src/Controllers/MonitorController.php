@@ -5,6 +5,7 @@ namespace App\Addons\HostyStats\Controllers;
 use App\Addons\HostyStats\Models\Category;
 use App\Addons\HostyStats\Models\Monitor;
 use App\Addons\HostyStats\Models\Check;
+use App\Addons\HostyStats\Models\MaintenanceMessage;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -20,7 +21,10 @@ class MonitorController extends Controller
             ->orderBy('id')
             ->get();
 
-        return view('hostystats::admin.monitors.index', compact('monitors'));
+        return view('hostystats::admin.monitors.index', [
+            'monitors' => $monitors,
+            'activeMessage' => MaintenanceMessage::activeForAdmin(),
+        ]);
     }
 
     public function show(Monitor $monitor)
@@ -62,6 +66,7 @@ class MonitorController extends Controller
         return view('hostystats::admin.monitors.show', [
             'monitor' => $monitor,
             'slots' => $slots,
+            'activeMessage' => MaintenanceMessage::activeForAdmin(),
         ]);
     }
 
@@ -78,7 +83,8 @@ class MonitorController extends Controller
         $data = $this->validateData($request, true);
         Monitor::create($data);
 
-        return redirect()->route('admin.hostystats.monitors.index');
+        return redirect()->route('admin.hostystats.monitors.index')
+            ->with('success', __('hostystats::lang.monitors.created'));
     }
 
     public function edit(Monitor $monitor)
@@ -94,13 +100,16 @@ class MonitorController extends Controller
         $data = $this->validateData($request, false);
         $monitor->update($data);
 
-        return redirect()->route('admin.hostystats.monitors.index');
+        return redirect()->route('admin.hostystats.monitors.show', $monitor)
+            ->with('success', __('hostystats::lang.monitors.updated'));
     }
 
     public function destroy(Monitor $monitor)
     {
         $monitor->delete();
-        return redirect()->route('admin.hostystats.monitors.index');
+
+        return redirect()->route('admin.hostystats.monitors.index')
+            ->with('success', __('hostystats::lang.monitors.deleted'));
     }
 
     private function validateData(Request $request, bool $creating = true): array

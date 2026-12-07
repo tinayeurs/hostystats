@@ -1,460 +1,100 @@
-@extends('layouts.front')
-
-@section('title', 'Statut des services')
-
+@extends('layouts/front')
+@section('title', __('hostystats::lang.status_page.title'))
 @section('styles')
-
-<style>
-  .hs-maintenance{
-    border-radius: 16px;
-    border: 1px solid rgba(0,0,0,.08);
-    background: #fff;
-    color: #0f172a;
-  }
-
-  .hs-maintenance .hs-maintenance-pill{
-    display: inline-flex;
-    align-items: center;
-    gap: .4rem;
-    padding: .3rem .6rem;
-    border-radius: 999px;
-    font-weight: 700;
-  }
-
-  .hs-maintenance.hs-sev-yellow{
-    border-color: #fcd34d;
-    background: #fffbeb;
-    color: #78350f;
-  }
-  .hs-maintenance.hs-sev-yellow .hs-maintenance-pill{
-    background: #fde68a;
-    color: #78350f;
-  }
-
-  .hs-maintenance.hs-sev-orange{
-    border-color: #fdba74;
-    background: #fff7ed;
-    color: #7c2d12;
-  }
-  .hs-maintenance.hs-sev-orange .hs-maintenance-pill{
-    background: #fed7aa;
-    color: #7c2d12;
-  }
-
-  .hs-maintenance.hs-sev-red{
-    border-color: #fda4af;
-    background: #fff1f2;
-    color: #881337;
-  }
-  .hs-maintenance.hs-sev-red .hs-maintenance-pill{
-    background: #fecdd3;
-    color: #881337;
-  }
-
-  .dark .hs-maintenance{
-    border-color: rgba(148,163,184,.25);
-    background: rgba(2,6,23,.55);
-    color: #e2e8f0;
-  }
-
-  .dark .hs-maintenance.hs-sev-yellow{
-    border-color: rgba(234,179,8,.35);
-    background: rgba(234,179,8,.10);
-    color: #fef3c7;
-  }
-  .dark .hs-maintenance.hs-sev-yellow .hs-maintenance-pill{
-    background: rgba(234,179,8,.25);
-    color: #fef3c7;
-  }
-
-  .dark .hs-maintenance.hs-sev-orange{
-    border-color: rgba(249,115,22,.35);
-    background: rgba(249,115,22,.10);
-    color: #ffedd5;
-  }
-  .dark .hs-maintenance.hs-sev-orange .hs-maintenance-pill{
-    background: rgba(249,115,22,.25);
-    color: #ffedd5;
-  }
-
-  .dark .hs-maintenance.hs-sev-red{
-    border-color: rgba(244,63,94,.35);
-    background: rgba(244,63,94,.10);
-    color: #ffe4e6;
-  }
-  .dark .hs-maintenance.hs-sev-red .hs-maintenance-pill{
-    background: rgba(244,63,94,.25);
-    color: #ffe4e6;
-  }
-</style>
-
+    <style>
+        .hostystats-monitor > summary { list-style: none; }
+        .hostystats-monitor > summary::-webkit-details-marker { display: none; }
+        .hostystats-monitor[open] .hostystats-chevron { transform: rotate(180deg); }
+    </style>
 @endsection
-
 @section('content')
-@php
-  $slotClass = function(string $s) {
-    return match($s) {
-      'ok' => 'bg-emerald-500',
-      'degraded' => 'bg-amber-400',
-      'maintenance' => 'bg-sky-500',
-      'down' => 'bg-rose-500',
-      default => 'bg-slate-400',
-    };
-  };
-
-  $pill = function(string $s) {
-    return match($s) {
-      'ok' => 'bg-emerald-500 text-white',
-      'degraded' => 'bg-amber-400 text-slate-900',
-      'maintenance' => 'bg-sky-500 text-white',
-      'down' => 'bg-rose-500 text-white',
-      default => 'bg-slate-500 text-white',
-    };
-  };
-
-  $label = function(string $s) {
-    return match($s) {
-      'ok' => 'Opérationnel',
-      'degraded' => 'Dégradé',
-      'maintenance' => 'Maintenance',
-      'down' => 'Incident',
-      default => 'Inconnu',
-    };
-  };
-
-  $maintenanceBox = function(?string $severity) {
-    return match($severity) {
-      'yellow' => 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-100',
-      'orange' => 'border-orange-200 bg-orange-50 text-orange-950 dark:border-orange-900/60 dark:bg-orange-950/20 dark:text-orange-100',
-      'red' => 'border-rose-200 bg-rose-50 text-rose-950 dark:border-rose-900/60 dark:bg-rose-950/20 dark:text-rose-100',
-      default => 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-100',
-    };
-  };
-
-  $maintenancePill = function(?string $severity) {
-    return match($severity) {
-      'yellow' => 'bg-amber-200 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100',
-      'orange' => 'bg-orange-200 text-orange-950 dark:bg-orange-900/50 dark:text-orange-100',
-      'red' => 'bg-rose-200 text-rose-950 dark:bg-rose-900/50 dark:text-rose-100',
-      default => 'bg-amber-200 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100',
-    };
-  };
-
-  $isMonitorAffected = function(int $monitorId) use ($activeMessage, $affectedMonitorIds) {
-    if (empty($activeMessage)) return false;
-    if (empty($affectedMonitorIds)) return true;
-    return in_array($monitorId, $affectedMonitorIds, true);
-  };
-
-  $effectiveStatus = function($m) use ($isMonitorAffected) {
-    if ($isMonitorAffected((int)$m->id)) {
-      return 'maintenance';
-    }
-    return $m->forced_status ?: ($m->last_status ?: 'down');
-  };
-
-  $allMonitors = collect();
-  foreach ($monitorsByCategory as $group) { $allMonitors = $allMonitors->merge($group); }
-
-  $countTotal = $allMonitors->count();
-  $countDown = $allMonitors->filter(fn($m) => ($effectiveStatus($m) === 'down'))->count();
-  $countDegraded = $allMonitors->filter(fn($m) => ($effectiveStatus($m) === 'degraded'))->count();
-  $countMaint = $allMonitors->filter(fn($m) => ($effectiveStatus($m) === 'maintenance'))->count();
-  $countOk = $allMonitors->filter(fn($m) => ($effectiveStatus($m) === 'ok'))->count();
-
-  $globalState = 'ok';
-  if ($countDown > 0) $globalState = 'down';
-  elseif ($countDegraded > 0) $globalState = 'degraded';
-  elseif ($countMaint > 0) $globalState = 'maintenance';
-
-  $stateText = match($globalState) {
-    'ok' => 'Tous les systèmes sont opérationnels.',
-    'degraded' => 'Certains services sont dégradés.',
-    'maintenance' => 'Maintenance en cours sur certains services.',
-    'down' => 'Incident en cours : certains services sont indisponibles.',
-    default => 'Statut inconnu.',
-  };
-@endphp
-
-<div class="bg-white dark:bg-slate-950">
-  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-
-    {{-- HERO (safe, no absolute positioning) --}}
-    <div class="mb-7 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm
-                dark:border-slate-800 dark:bg-slate-900">
-      <div class="flex items-start justify-between gap-6">
-        <div class="min-w-0">
-          <div class="flex items-center gap-3">
-            <div class="h-3 w-3 rounded-full {{ $slotClass($globalState) }}"></div>
-            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Statut des services
-            </h1>
-            <span class="hidden sm:inline-flex rounded-full px-3 py-1 text-sm font-semibold {{ $pill($globalState) }}">
-              {{ $label($globalState) }}
-            </span>
-          </div>
-
-          <p class="mt-2 text-sm sm:text-base text-slate-600 dark:text-slate-300">
-            {{ $stateText }}
-          </p>
-
-          <div class="mt-4 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300">
-            <span class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1
-                         dark:border-slate-800 dark:bg-slate-950/40">
-              <span class="h-2 w-2 rounded-full bg-emerald-500"></span> OK: {{ $countOk }}
-            </span>
-            <span class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1
-                         dark:border-slate-800 dark:bg-slate-950/40">
-              <span class="h-2 w-2 rounded-full bg-amber-400"></span> Dégradé: {{ $countDegraded }}
-            </span>
-            <span class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1
-                         dark:border-slate-800 dark:bg-slate-950/40">
-              <span class="h-2 w-2 rounded-full bg-sky-500"></span> Maintenance: {{ $countMaint }}
-            </span>
-            <span class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1
-                         dark:border-slate-800 dark:bg-slate-950/40">
-              <span class="h-2 w-2 rounded-full bg-rose-500"></span> Incident: {{ $countDown }}
-            </span>
-          </div>
+    @php
+        $__global = match ($globalStatus) {
+            'down' => ['bi-x-circle-fill', 'text-red-700 bg-red-100 dark:bg-red-800/30 dark:text-red-500'],
+            'degraded' => ['bi-exclamation-triangle-fill', 'text-yellow-800 bg-yellow-100 dark:bg-yellow-800/30 dark:text-yellow-500'],
+            'maintenance' => ['bi-tools', 'text-blue-800 bg-blue-100 dark:bg-blue-500/10 dark:text-blue-500'],
+            default => ['bi-check-circle-fill', 'text-teal-800 bg-teal-100 dark:bg-teal-500/10 dark:text-teal-500'],
+        };
+    @endphp
+    <div class="{{ theme_metadata('layout_classes', 'max-w-[85rem] px-4 py-10 sm:px-6 lg:px-8 lg:py-14 mx-auto') }}">
+        <div class="max-w-2xl mx-auto text-center mb-10 lg:mb-14">
+            <h2 class="text-2xl font-bold md:text-4xl md:leading-tight dark:text-white">{{ __('hostystats::lang.status_page.title') }}</h2>
+            <p class="mt-1 text-gray-600 dark:text-gray-400">{{ __('hostystats::lang.status_page.subheading') }}</p>
         </div>
 
-        <div class="hidden md:block shrink-0">
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-4
-                      dark:border-slate-800 dark:bg-slate-950/40">
-            <div class="text-xs text-slate-500 dark:text-slate-400">Dernière mise à jour</div>
-            <div class="mt-1 font-semibold text-slate-900 dark:text-slate-100">
-              {{ now()->format('d/m/Y H:i') }}
-            </div>
-            <div class="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              Rafraîchissez la page pour voir les changements.
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    {{-- Maintenance banner --}}
-    @if(!empty($activeMessage))
-      @php $sev = $activeMessage->severity ?: 'yellow'; @endphp
-
-      <div class="hs-maintenance hs-sev-{{ $sev }} rounded-2xl border p-5 mb-7 shadow-sm">
-        <div class="flex items-start justify-between gap-4">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <div class="font-semibold text-base">
-                {{ $activeMessage->title }}
-              </div>
-
-              <span class="hs-maintenance-pill text-xs px-2 py-1 rounded-full font-semibold">
-                Maintenance
-              </span>
+        <div class="max-w-4xl mx-auto">
+            {{-- État global --}}
+            <div class="rounded-xl p-5 mb-4 flex flex-wrap items-center justify-between gap-3 {{ $__global[1] }}">
+                <div class="flex items-center gap-x-3">
+                    <i class="bi {{ $__global[0] }} text-2xl leading-none"></i>
+                    <h3 class="text-lg font-semibold">{{ __('hostystats::lang.status_page.global.'.$globalStatus) }}</h3>
+                </div>
+                <span class="text-sm opacity-80">{{ __('hostystats::lang.status_page.last_update', ['date' => now()->format('d/m/Y H:i')]) }}</span>
             </div>
 
-            @if($activeMessage->description)
-              <div class="text-sm mt-2 whitespace-pre-line opacity-95">
-                {{ $activeMessage->description }}
-              </div>
+            @if ($activeMessage)
+                @include('hostystats::partials.maintenance-alert', ['message' => $activeMessage, 'affectedCount' => count($affectedMonitorIds)])
             @endif
 
-            <div class="text-xs mt-3 opacity-80">
-              @if($activeMessage->starts_at)
-                Début : {{ $activeMessage->starts_at }}
-              @endif
-              @if($activeMessage->ends_at)
-                @if($activeMessage->starts_at) • @endif
-                Fin : {{ $activeMessage->ends_at }}
-              @endif
-
-              @if(empty($affectedMonitorIds))
-                • Portée : globale
-              @else
-                • Portée : {{ count($affectedMonitorIds) }} sonde(s)
-              @endif
-            </div>
-          </div>
-        </div>
-      </div>
-    @endif
-
-    {{-- Categories --}}
-    @forelse($categories as $cat)
-      @php $monitors = $monitorsByCategory->get($cat->id, collect()); @endphp
-
-      <section class="mb-7">
-        <div class="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden
-                    dark:border-slate-800 dark:bg-slate-900">
-          <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-            <div class="flex items-center justify-between gap-4">
-              <div class="min-w-0">
-                <div class="font-semibold text-slate-900 dark:text-slate-100">{{ $cat->name }}</div>
-                @if($cat->description)
-                  <div class="text-sm text-slate-600 dark:text-slate-300 mt-1">{{ $cat->description }}</div>
-                @endif
-              </div>
-              <div class="text-xs text-slate-500 dark:text-slate-400">
-                {{ $monitors->count() }} sonde(s)
-              </div>
-            </div>
-          </div>
-
-          <div class="divide-y divide-slate-200 dark:divide-slate-800">
-            @forelse($monitors as $m)
-              @php
-                $affected = $isMonitorAffected((int)$m->id);
-
-                
-                $status = $affected
-                  ? 'maintenance'
-                  : ($m->forced_status ?: ($m->last_status ?: 'down'));
-
-                $slots = $slotsByMonitor[$m->id] ?? [];
-
-                $meta = [];
-                if ($m->last_response_time_ms) $meta[] = $m->last_response_time_ms.'ms';
-                if ($m->last_http_code) $meta[] = 'HTTP '.$m->last_http_code;
-              @endphp
-
-              <details class="group">
-                <summary class="list-none cursor-pointer px-5 py-4 flex items-center justify-between gap-4
-                                hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <div class="h-2.5 w-2.5 rounded-full {{ $slotClass($status) }}"></div>
-
-                      <div class="font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {{ $m->name }}
-                      </div>
-
-                      @if($affected)
-                        <span class="text-xs px-2 py-1 rounded-full bg-sky-100 text-sky-800
-                                     dark:bg-sky-900/40 dark:text-sky-200 shrink-0">
-                          Maintenance
-                        </span>
-                      @endif
-                    </div>
-
-                    <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      <span class="text-slate-500 dark:text-slate-400">{{ strtoupper($m->type) }}</span>
-                      @if(count($meta))
-                        <span class="text-slate-500 dark:text-slate-400">• {{ implode(' • ', $meta) }}</span>
-                      @endif
-                    </div>
-
-                    @if($m->description)
-                      <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        {{ $m->description }}
-                      </div>
-                    @endif
-                  </div>
-
-                  <div class="flex items-center gap-3 shrink-0">
-                    <div class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
-                      @if($m->last_checked_at) {{ $m->last_checked_at->diffForHumans() }} @else Jamais @endif
-                    </div>
-
-                    <div class="rounded-full px-4 py-2 text-sm font-semibold {{ $pill($status) }}">
-                      {{ $label($status) }}
-                    </div>
-
-                    <div class="text-slate-400 dark:text-slate-500 group-open:rotate-180 transition">▾</div>
-                  </div>
-                </summary>
-
-                <div class="px-5 pb-5 pt-4 bg-slate-50 dark:bg-slate-950/30">
-                  <div class="rounded-2xl border border-slate-200 bg-slate-950 text-white p-4
-                              dark:border-slate-800 dark:bg-slate-950 shadow-sm">
-                    <div class="flex items-start justify-between gap-4">
-                      <div class="flex-1">
-                        <div class="flex items-center gap-1 overflow-hidden">
-                          @foreach($slots as $slot)
-                            <div
-                              title="{{ $slot['minute']->format('H:i') }} • {{ strtoupper($slot['status']) }}"
-                              class="h-4 w-2 rounded {{ $slotClass($slot['status']) }}">
-                            </div>
-                          @endforeach
+            @forelse ($categories as $category)
+                @php($__monitors = $monitorsByCategory->get($category->id, collect()))
+                <div class="flex flex-col bg-white border border-gray-200 shadow-sm rounded-xl mb-6 dark:bg-slate-900 dark:border-gray-700 dark:shadow-slate-700/[.7]">
+                    <div class="flex items-center justify-between gap-4 border-b border-gray-200 rounded-t-xl py-3 px-4 md:px-5 dark:border-gray-700">
+                        <div class="min-w-0">
+                            <h3 class="text-lg font-semibold text-gray-800 dark:text-white">{{ $category->name }}</h3>
+                            @if ($category->description)
+                                <p class="text-sm text-gray-500 dark:text-gray-400">{{ $category->description }}</p>
+                            @endif
                         </div>
-
-                        <div class="flex items-center justify-between text-xs text-slate-300 mt-2">
-                          <span>1h</span>
-                          <span>Maintenant</span>
-                        </div>
-
-                        <div class="text-xs text-slate-300 mt-2">
-                          Vérifier toutes les {{ (int)$m->interval_sec }} secondes
-                          ({{ max(1, (int) round($m->interval_sec / 60)) }} minutes)
-                        </div>
-                      </div>
-
-                      <div class="shrink-0">
-                        <div class="rounded-full px-6 py-3 font-bold {{ $pill($status) }}">
-                          {{ $label($status) }}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm
-                                dark:border-slate-800 dark:bg-slate-900">
-                      <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">Dernier check</div>
-                      <div class="text-sm text-slate-700 dark:text-slate-200 mt-2">
-                        @if($m->last_checked_at)
-                          <div>{{ $m->last_checked_at->diffForHumans() }}</div>
-                          <div class="text-xs text-slate-500 dark:text-slate-400">{{ $m->last_checked_at }}</div>
-                        @else
-                          <div class="text-slate-500 dark:text-slate-400">Jamais</div>
-                        @endif
-                      </div>
+                        <span class="text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">{{ __('hostystats::lang.common.monitors_count', ['count' => $__monitors->count()]) }}</span>
                     </div>
 
-                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm
-                                dark:border-slate-800 dark:bg-slate-900">
-                      <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">Mesures</div>
-                      <div class="text-sm text-slate-700 dark:text-slate-200 mt-2 space-y-1">
-                        <div>Réponse : <span class="font-medium">{{ $m->last_response_time_ms ? $m->last_response_time_ms.'ms' : '-' }}</span></div>
-                        <div>HTTP : <span class="font-medium">{{ $m->last_http_code ?: '-' }}</span></div>
-                        <div>Type : <span class="font-medium uppercase">{{ $m->type }}</span></div>
-                      </div>
+                    <div class="divide-y divide-gray-200 dark:divide-gray-700">
+                        @forelse ($__monitors as $monitor)
+                            @php
+                                $__status = $monitor->effectiveStatus($activeMessage);
+                                $__meta = array_filter([
+                                    $monitor->last_response_time_ms ? $monitor->last_response_time_ms.' ms' : null,
+                                    $monitor->last_http_code ? 'HTTP '.$monitor->last_http_code : null,
+                                ]);
+                            @endphp
+                            <details class="hostystats-monitor">
+                                <summary class="cursor-pointer flex items-center justify-between gap-4 py-3 px-4 md:px-5 hover:bg-gray-50 dark:hover:bg-slate-800">
+                                    <span class="min-w-0">
+                                        <span class="block font-medium text-gray-800 dark:text-gray-200 truncate">{{ $monitor->name }}</span>
+                                        <span class="block text-xs text-gray-500 dark:text-gray-400">
+                                            {{ strtoupper($monitor->type) }}@if (count($__meta)) • {{ implode(' • ', $__meta) }}@endif
+                                        </span>
+                                    </span>
+                                    <span class="flex items-center gap-3 shrink-0">
+                                        @include('hostystats::partials.status-badge', ['status' => $__status])
+                                        <i class="bi bi-chevron-down text-gray-400 transition-transform hostystats-chevron"></i>
+                                    </span>
+                                </summary>
+                                <div class="px-4 md:px-5 pb-4 pt-1">
+                                    @if ($monitor->description)
+                                        <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">{{ $monitor->description }}</p>
+                                    @endif
+                                    @include('hostystats::partials.uptime-bar', ['slots' => $slotsByMonitor[$monitor->id] ?? []])
+                                    <div class="flex flex-wrap justify-between gap-2 mt-3 text-xs text-gray-500 dark:text-gray-400">
+                                        <span>{{ __('hostystats::lang.common.every_seconds', ['seconds' => (int) $monitor->interval_sec]) }}</span>
+                                        <span>
+                                            {{ __('hostystats::lang.common.last_check') }} :
+                                            {{ $monitor->last_checked_at ? $monitor->last_checked_at->diffForHumans() : __('hostystats::lang.common.never') }}
+                                        </span>
+                                    </div>
+                                </div>
+                            </details>
+                        @empty
+                            <p class="py-3 px-4 md:px-5 text-sm text-gray-500 dark:text-gray-400">{{ __('hostystats::lang.status_page.empty_category') }}</p>
+                        @endforelse
                     </div>
-
-                    <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm
-                                dark:border-slate-800 dark:bg-slate-900">
-                      <div class="text-sm font-semibold text-slate-900 dark:text-slate-100">Informations</div>
-                      <div class="text-sm text-slate-700 dark:text-slate-200 mt-2">
-                        <div>Catégorie : <span class="font-medium">{{ $cat->name }}</span></div>
-
-                        @if($activeMessage && $affected)
-                          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            Maintenance en cours (message d’information)
-                          </div>
-                        @endif
-
-                        @if($m->last_error && ($status === 'down'))
-                          <div class="mt-2 text-xs text-slate-500 dark:text-slate-400 break-words">
-                            Erreur : {{ $m->last_error }}
-                          </div>
-                        @endif
-                      </div>
-                    </div>
-                  </div>
                 </div>
-              </details>
-
             @empty
-              <div class="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">
-                Aucune sonde dans cette catégorie.
-              </div>
+                <div class="bg-white border border-gray-200 shadow-sm rounded-xl p-6 text-center text-sm text-gray-600 dark:bg-slate-900 dark:border-gray-700 dark:text-gray-400">
+                    {{ __('hostystats::lang.status_page.empty') }}
+                </div>
             @endforelse
-          </div>
         </div>
-      </section>
-    @empty
-      <div class="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm
-                  dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-        Aucune catégorie/sonde active n’est configurée.
-      </div>
-    @endforelse
-
-  </div>
-</div>
+    </div>
 @endsection

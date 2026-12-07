@@ -7,6 +7,7 @@ use Illuminate\Support\ServiceProvider;
 use App\Addons\HostyStats\Controllers\DashboardController;
 use App\Addons\HostyStats\Controllers\CategoryController;
 use App\Addons\HostyStats\Controllers\MonitorController;
+use App\Addons\HostyStats\Controllers\MaintenanceController;
 
 class HostyStatsServiceProvider extends ServiceProvider
 {
@@ -26,51 +27,37 @@ class HostyStatsServiceProvider extends ServiceProvider
 
         
         if ($this->app->bound('settings')) {
-
-            
             $this->app['settings']->addCard(
-                'hostystats', 
-                'HostyStats',
-                "Surveillance uptime : disponibilité, latence, HTTP, incidents et maintenance — avec une vue admin + une page statut client.",
-                40,           
+                'hostystats',
+                'hostystats::lang.title',
+                'hostystats::lang.description',
+                40,
                 null,
                 true,
-                3
+                2,
+                'bi bi-activity'
             );
 
-            
-            $this->app['settings']->addCardItem(
-                'hostystats',
-                'hostystats_dashboard',
-                'Dashboard',
-                "Vue globale des sondes : KPIs, état effectif, dernières mesures et accès rapide aux actions.",
-                'bi bi-speedometer2',
-                [DashboardController::class, 'index'],
-                null
-            );
+            $items = [
+                'dashboard' => ['bi bi-speedometer2', [DashboardController::class, 'index']],
+                'monitors' => ['bi bi-broadcast', [MonitorController::class, 'index']],
+                'categories' => ['bi bi-folder2-open', [CategoryController::class, 'index']],
+                'maintenance' => ['bi bi-tools', [MaintenanceController::class, 'edit']],
+            ];
 
-            $this->app['settings']->addCardItem(
-                'hostystats',
-                'hostystats_categories',
-                'Catégories',
-                "Gérer les catégories : tri, activation, position d’affichage côté statut.",
-                'bi bi-folder2-open',
-                [CategoryController::class, 'index'],
-                null
-            );
-
-            $this->app['settings']->addCardItem(
-                'hostystats',
-                'hostystats_monitors',
-                'Sondes',
-                "Gérer les sondes : type (HTTP/PING/TCP), cible, intervalles, seuils et statut forcé.",
-                'bi bi-broadcast',
-                [MonitorController::class, 'index'],
-                null
-            );
+            foreach ($items as $key => [$icon, $action]) {
+                $this->app['settings']->addCardItem(
+                    'hostystats',
+                    'hostystats_'.$key,
+                    'hostystats::lang.nav.'.$key,
+                    'hostystats::lang.'.$key.'.subheading',
+                    $icon,
+                    $action,
+                    null
+                );
+            }
         }
 
-        
         if (file_exists($base.'/routes/web.php')) require $base.'/routes/web.php';
         if (file_exists($base.'/routes/admin.php')) require $base.'/routes/admin.php';
         if (file_exists($base.'/routes/api.php')) require $base.'/routes/api.php';

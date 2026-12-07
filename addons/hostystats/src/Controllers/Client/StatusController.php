@@ -87,7 +87,12 @@ class StatusController extends Controller
             }
         }
 
+        $statuses = $monitors->map(fn (Monitor $m) => $m->effectiveStatus($activeMessage));
+        $globalStatus = collect(['down', 'degraded', 'maintenance'])
+            ->first(fn ($status) => $statuses->contains($status), 'ok');
+
         return view('hostystats::default.status', [
+            'globalStatus' => $globalStatus,
             'categories' => $categories,
             'monitorsByCategory' => $monitorsByCategory,
             'slotsByMonitor' => $slotsByMonitor,
