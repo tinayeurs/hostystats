@@ -69,7 +69,6 @@ class MaintenanceController extends Controller
         $message->monitors()->sync($data['monitor_ids'] ?? []);
 
         return redirect()->route('admin.hostystats.maintenance')
-    ->with('success', 'Message de maintenance enregistré.');
-
+            ->with('success', __('hostystats::lang.maintenance.saved'));
     }
 }

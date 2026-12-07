@@ -11,6 +11,7 @@ class CategoryController extends Controller
     public function index()
     {
         $categories = Category::query()
+            ->withCount('monitors')
             ->orderBy('position')
             ->orderBy('id')
             ->get();
@@ -30,7 +31,8 @@ class CategoryController extends Controller
         $data = $this->validateData($request);
         Category::create($data);
 
-        return redirect()->route('admin.hostystats.categories.index');
+        return redirect()->route('admin.hostystats.categories.index')
+            ->with('success', __('hostystats::lang.categories.created'));
     }
 
     public function edit(Category $category)
@@ -43,13 +45,16 @@ class CategoryController extends Controller
         $data = $this->validateData($request, false);
         $category->update($data);
 
-        return redirect()->route('admin.hostystats.categories.index');
+        return redirect()->route('admin.hostystats.categories.index')
+            ->with('success', __('hostystats::lang.categories.updated'));
     }
 
     public function destroy(Category $category)
     {
         $category->delete();
-        return redirect()->route('admin.hostystats.categories.index');
+
+        return redirect()->route('admin.hostystats.categories.index')
+            ->with('success', __('hostystats::lang.categories.deleted'));
     }
 
     private function validateData(Request $request, bool $creating = true): array
